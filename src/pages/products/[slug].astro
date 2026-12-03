@@ -10,6 +10,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { site } from '../../data/site-config';
 import { SITES } from '../../lib/sites';
 import { breadcrumbJsonLd, articleJsonLd, productJsonLd } from '../../lib/seo';
+import { cubeEdgeMm } from '../../lib/size-classes';
 
 export async function getStaticPaths() {
   const entries = await getCollection('products');
@@ -22,6 +23,12 @@ export async function getStaticPaths() {
 const { entry } = Astro.props;
 const d = entry.data;
 const { Content } = await render(entry);
+
+/* Link the record to its nominal size class when one is published. The
+   class page carries the piece count and the tolerance status. */
+const sizes = await getCollection('sizes');
+const edge = cubeEdgeMm(d.size);
+const sizeClass = sizes.find((s) => s.data.diameter_mm === edge) ?? null;
 
 /* A null value is never rendered as a bare dash: it either has a stated
    pending reason or it cannot apply to this record's form. */
@@ -171,6 +178,9 @@ const facts: Array<[string, string]> = [
 
     <p class="meta-line">
       <a href="/products/">All product records</a> ·{' '}
+      {sizeClass && (
+        <><a href={`/sizes/${sizeClass.data.slug}/`}>Size class: {sizeClass.data.name}</a> ·{' '}</>
+      )}
       <a href={`${SITES.main}/request-sample/`}>Request a sample</a> ·{' '}
       <a href={`${SITES.main}/request-quote/`}>Request a quote</a>
     </p>

@@ -5,16 +5,21 @@ import { getCollection } from 'astro:content';
 import { site } from '../../data/site-config';
 import { SITES } from '../../lib/sites';
 import { breadcrumbJsonLd } from '../../lib/seo';
+import { productsInClass } from '../../lib/size-classes';
 
 /* Size classes are published from supplier size-class records, each with
    its own provenance line and a pending reason for any empty field. */
 const sizes = await getCollection('sizes');
 const products = await getCollection('products');
 
-/* Match a size class to the product records that ship in it, by name. */
-const productByName = new Map(products.map((p) => [p.data.product_name, p.id.replace(/\.md$/, '')]));
-const linksFor = (names: string[] | null) =>
-  (names ?? []).map((n) => ({ name: n, slug: productByName.get(n) ?? null }));
+/* Match a size class to the product records that declare that cube edge.
+   Matching by name never worked: the class records and product records use
+   different product names, so every "Products" cell rendered as plain text. */
+const recordsFor = (diameterMm: number | null) =>
+  productsInClass(products, diameterMm).map((p) => ({
+    name: p.data.product_name,
+    slug: p.id.replace(/\.md$/, ''),
+  }));
 
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const crumbs = [
@@ -84,18 +89,18 @@ const jsonLd = [
               ) : (
                 sizes.map((s) => (
                   <tr>
-                    <td>{s.data.name}</td>
+                    <td><a href={`/sizes/${s.data.slug}/`}>{s.data.name}</a></td>
                     <td class="spec-value">{s.data.diameter_mm !== null ? `${s.data.diameter_mm} mm` : '—'}</td>
                     <td class="spec-value">
                       {s.data.pieces_per_kg !== null ? `~${s.data.pieces_per_kg}` : 'data pending'}
                     </td>
                     <td class="spec-value">
-                      {linksFor(s.data.typical_products).length === 0
+                      {recordsFor(s.data.diameter_mm).length === 0
                         ? '—'
-                        : linksFor(s.data.typical_products).map((p, i) => (
+                        : recordsFor(s.data.diameter_mm).map((p, i) => (
                             <>
                               {i > 0 ? ', ' : ''}
-                              {p.slug ? <a href={`/products/${p.slug}/`}>{p.name}</a> : p.name}
+                              <a href={`/products/${p.slug}/`}>{p.name}</a>
                             </>
                           ))}
                     </td>
@@ -118,6 +123,17 @@ const jsonLd = [
           is measured and what to put in the purchase specification.
         </p>
       </div>
+
+      <p>
+        Each class has its own page with the records that ship in it,
+        the implied piece mass and the fields still pending:
+        {sizes.map((s, i) => (
+          <>
+            {i > 0 ? ', ' : ''}
+            <a href={`/sizes/${s.data.slug}/`}>{s.data.name}</a>
+          </>
+        ))}.
+      </p>
 
       <p class="meta-line">
         Source for every class: <span class="mono">charcoal.pro</span> public

@@ -161,6 +161,8 @@ const sizes = defineCollection({
       name: z.string().min(1),
       slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
       diameter_mm: z.number().positive().nullable().default(null),
+      /* Authored meta description, kept inside the SERP limit. */
+      meta_description: z.string().min(80).max(160),
       description: z.string().min(1),
       typical_products: z.array(z.string().min(1)).nullable().default(null),
       pieces_per_kg: z.number().int().positive().nullable().default(null),

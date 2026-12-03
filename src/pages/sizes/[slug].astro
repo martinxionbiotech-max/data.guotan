@@ -1,0 +1,276 @@
+---
+/* ------------------------------------------------------------------ */
+/* /sizes/<slug>/ — size class detail.                                 */
+/*                                                                     */
+/* One page per entry in src/content/sizes/. The class fixes a nominal */
+/* cube edge and a published piece count; everything else (tolerance, */
+/* chemistry, packing) stays with the product record or is pending.    */
+/* ------------------------------------------------------------------ */
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { site } from '../../data/site-config';
+import { SITES } from '../../lib/sites';
+import { breadcrumbJsonLd } from '../../lib/seo';
+import { cubesInPack, impliedPieceMassG, oneDecimal, productsInClass } from '../../lib/size-classes';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('sizes');
+  return entries.map((entry) => ({
+    params: { slug: entry.data.slug },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const d = entry.data;
+const { Content } = await render(entry);
+
+const products = await getCollection('products');
+const records = productsInClass(products, d.diameter_mm);
+const mass = impliedPieceMassG(d.pieces_per_kg);
+const packs = [1, 5, 10]
+  .map((kg) => ({ kg, cubes: cubesInPack(d.pieces_per_kg, kg) }))
+  .filter((p): p is { kg: number; cubes: number } => p.cubes !== null);
+
+const crumbs = [
+  { name: 'Home', path: '/' },
+  { name: 'Sizes', path: '/sizes/' },
+  { name: d.name, path: `/sizes/${d.slug}/` },
+];
+
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': canonical,
+    url: canonical,
+    name: `${d.name} — size class`,
+    description: d.meta_description,
+    about: {
+      '@type': 'DefinedTerm',
+      name: `${d.diameter_mm !== null ? `${d.diameter_mm} mm` : d.name} charcoal cube`,
+      termCode: d.slug,
+      description: d.description,
+      inDefinedTermSet: {
+        '@type': 'DefinedTermSet',
+        name: 'Charcoal size classes',
+        url: `${SITES.data}/sizes/`,
+      },
+    },
+  },
+  breadcrumbJsonLd(crumbs.map((c) => ({ name: c.name, url: new URL(c.path, Astro.site).href }))),
+];
+---
+
+<BaseLayout
+  site={site}
+  title={`${d.name} — Size Class`}
+  description={d.meta_description}
+  canonical={canonical}
+  jsonLd={jsonLd}
+  ogType="article"
+  breadcrumbs={crumbs.map((c) => ({ name: c.name, url: c.path }))}
+>
+  <div class="container">
+    <div class="page-title">
+      <p class="eyebrow">Size class</p>
+      <h1>{d.name}</h1>
+      <p class="lede">{d.description}</p>
+    </div>
+
+    <div class="quick-facts">
+      <div class="qf">
+        <span class="qf-label">Nominal edge</span>
+        <span class="qf-value">{d.diameter_mm !== null ? `${d.diameter_mm} mm` : 'data pending'}</span>
+      </div>
+      <div class="qf">
+        <span class="qf-label">Pieces per kg</span>
+        <span class="qf-value">{d.pieces_per_kg !== null ? `~${d.pieces_per_kg}` : 'data pending'}</span>
+      </div>
+      <div class="qf">
+        <span class="qf-label">Implied piece mass</span>
+        <span class="qf-value">{mass !== null ? `≈${oneDecimal(mass)} g` : 'data pending'}</span>
+      </div>
+      <div class="qf">
+        <span class="qf-label">Records in class</span>
+        <span class="qf-value">{records.length}</span>
+      </div>
+      <div class="qf">
+        <span class="qf-label">Tolerance</span>
+        <span class="qf-value">{d.tolerance ?? 'data pending'}</span>
+      </div>
+      <div class="qf">
+        <span class="qf-label">Status</span>
+        <span class="qf-value">{d.verification_status ?? 'unverified'}</span>
+      </div>
+    </div>
+
+    <div class="callout">
+      <span class="callout-title">A size class is nominal, not a batch specification.</span>
+      <p>
+        {d.diameter_mm !== null ? `${d.diameter_mm} mm` : 'The nominal dimension'} is the edge length a batch is sold as.
+        It does not state a measured average, a tolerance or a chemistry. Those come from the
+        product record and the purchase specification — this page keeps them separate.
+      </p>
+    </div>
+
+    <article class="prose">
+      <Content />
+    </article>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Records that declare this size</h2>
+        <p>
+          Membership is computed from each product record's declared size string, not
+          from a name match, so a record cannot fall out of its class because the two
+          naming conventions differ.
+        </p>
+      </div>
+
+      {
+        records.length === 0 ? (
+          <p class="meta-line">
+            No product record declares this class yet. The class record stands on its own
+            source; do not attach a product to it by assumption.
+          </p>
+        ) : (
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product record</th>
+                  <th>Form</th>
+                  <th>Declared size</th>
+                  <th>Ash</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {records.map((p) => (
+                  <tr>
+                    <td>
+                      <a href={`/products/${p.id.replace(/\.md$/, '')}/`}>{p.data.product_name}</a>
+                    </td>
+                    <td>{p.data.product_type ?? 'not declared'}</td>
+                    <td class="spec-value">{p.data.size ?? 'not declared'}</td>
+                    <td class="spec-value">{p.data.ash_content ?? 'data pending'}</td>
+                    <td><span class="badge badge-muted">{p.data.verification_status ?? 'unverified'}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+    </section>
+
+    <section class="section" id="class-record">
+      <div class="section-head">
+        <h2>Class record status</h2>
+        <p>
+          The class record is a source-cited reference, not a supplier datasheet. Each
+          value below is either arithmetic on the published count or a field the source
+          does not carry.
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Field</th>
+              <th>Value</th>
+              <th>Basis</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Nominal edge</td>
+              <td class="spec-value">{d.diameter_mm !== null ? `${d.diameter_mm} mm` : 'data pending'}</td>
+              <td>Nominal, from the public size-class table</td>
+            </tr>
+            <tr>
+              <td>Pieces per kg</td>
+              <td class="spec-value">{d.pieces_per_kg !== null ? `~${d.pieces_per_kg}` : 'data pending'}</td>
+              <td>Supplier-declared count, approximate</td>
+            </tr>
+            <tr>
+              <td>Implied piece mass</td>
+              <td class="spec-value">{mass !== null ? `≈${oneDecimal(mass)} g` : 'data pending'}</td>
+              <td>1,000 g ÷ piece count — arithmetic, not measured</td>
+            </tr>
+            {
+              packs.length > 0 && (
+                <tr>
+                  <td>Nominal cubes per pack</td>
+                  <td class="spec-value">
+                    {packs.map((p, i) => (
+                      <>{i > 0 ? ' · ' : ''}{p.kg} kg ≈ {p.cubes}</>
+                    ))}
+                  </td>
+                  <td>Piece count × pack weight — planning arithmetic</td>
+                </tr>
+              )
+            }
+            <tr>
+              <td>Tolerance</td>
+              <td class="spec-value">{d.tolerance ?? 'data pending'}</td>
+              <td>No measured deviation range published for the class</td>
+            </tr>
+            <tr>
+              <td>Last verified</td>
+              <td class="spec-value">{d.last_verified ?? 'never'}</td>
+              <td>Date the source was read</td>
+            </tr>
+            <tr>
+              <td>Source</td>
+              <td class="spec-value">{d.data_source}</td>
+              <td>Single public size-class table</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {
+        d.pending_fields.length > 0 && (
+          <>
+            <h3>Pending fields</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Field</th><th>Why it is empty</th><th>Owed by</th></tr>
+                </thead>
+                <tbody>
+                  {d.pending_fields.map((p) => (
+                    <tr>
+                      <td class="mono">{p.field}</td>
+                      <td>{p.reason}</td>
+                      <td>{p.owner ?? 'Supplier / sourcing team'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )
+      }
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Related records</h2>
+      </div>
+      <ul>
+        <li><a href="/specifications/size-tolerance/">Size tolerance</a> — what the missing deviation range means and how to measure it.</li>
+        <li><a href="/specifications/burning-time/">Burning time</a> — why a per-cube burn figure needs a method and a load.</li>
+        <li><a href={SITES.testing + '/tests/density/'} target="_blank" rel="noopener">Density method</a> — the property that separates two cubes of the same edge.</li>
+        <li><a href={SITES.testing + '/tests/size-tolerance/'} target="_blank" rel="noopener">Size tolerance method</a> — how a laboratory or QC bench checks the class.</li>
+        <li><a href="/sizes/">All size classes</a> — the three published classes side by side.</li>
+        <li><a href={`${SITES.main}/request-quote/`} target="_blank" rel="noopener">Request a quote</a> — state the class, count basis, tolerance and pack format.</li>
+      </ul>
+    </section>
+  </div>
+</BaseLayout>

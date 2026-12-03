@@ -40,6 +40,14 @@ Content licence: public methodology pages may be cited with attribution to ${BRA
 - [Product types](${origin}/types/): classification axes (raw material, form, product family, grade) applied to the published records.
 - [Applications](${origin}/applications/): ${applications.length} end-use entries.
 - [Size classes](${origin}/sizes/): ${sizes.length} nominal cube classes with pieces per kg; tolerances are pending.
+${sizes
+  .slice()
+  .sort((a, b) => (a.data.diameter_mm ?? 0) - (b.data.diameter_mm ?? 0))
+  .map(
+    (s) =>
+      `- [${s.data.name}](${origin}/sizes/${s.data.slug}/): nominal ${s.data.diameter_mm ?? '?'} mm class${s.data.pieces_per_kg !== null ? `, ~${s.data.pieces_per_kg} pieces per kg` : ''}; tolerance pending.`,
+  )
+  .join('\n')}
 - [Packaging formats](${origin}/packaging/): ${packaging.length} formats with typical MOQ, supplier-declared.
 - [Compare](${origin}/compare/): side-by-side comparison of the published records.
 
